@@ -1,0 +1,8 @@
+{
+  "devDependencies": {
+    "vercel": "^50.25.4"
+  },
+  "dependencies": {
+    "html2canvas": "^1.4.1"
+  }
+}
