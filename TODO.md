@@ -1,1 +1,1 @@
-# GitHub Upload Progress&#10;&#10;1. [ ] Update .gitignore&#10;2. [ ] BackEnd/.gitignore&#10;3. [ ] Discard node_modules changes&#10;4. [ ] git clean zips&#10;5. [ ] Add new files&#10;6. [ ] Stage changes&#10;7. [ ] Commit&#10;8. [ ] Push to GitHub
+# GitHub Upload Complete&#10;&#10;All steps done: repo updated and pushed to https://github.com/himanshuvyavahare2418/Capstonee
