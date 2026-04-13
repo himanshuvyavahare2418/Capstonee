@@ -31,6 +31,7 @@ app.use("/child", require("./routes/childRoutes"));
 app.use("/appointment", require("./routes/appointmentRoutes"));
 app.use("/note", require("./routes/noteRoutes"));
 app.use("/notifications", require("./routes/notificationRoutes"));
+app.use("/vaccine-stock", require("./routes/vaccineStockRoutes"));
 app.use("/uploads", express.static("uploads"));
 
 app.get("/", (req, res) => {

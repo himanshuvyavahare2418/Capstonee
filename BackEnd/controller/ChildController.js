@@ -51,12 +51,18 @@ exports.getChildren = async (req, res) => {
 
 /*
 --------------------------------
-GET ALL CHILDREN (Doctor/Admin view - all patients)
+GET ALL CHILDREN (Doctor/Admin/Staff view - all patients)
 --------------------------------
 */
 exports.getAllChildren = async (req, res) => {
   try {
-    // Doctors and admins can see all children
+    // Check if user has proper role (staff, doctor, or admin)
+    const userRole = req.user.role;
+    if (!['staff', 'doctor', 'admin'].includes(userRole)) {
+      return res.status(403).json({ message: "Access denied. Staff/Doctor/Admin only." });
+    }
+
+    // Doctors, admins and staff can see all children
     const children = await Child.find({ isDeleted: false })
       .populate("parentId", "name email")
       .sort({ createdAt: -1 });

@@ -4,14 +4,24 @@ const jwt = require("jsonwebtoken");
 
 /* USER SIGNUP */
 exports.userSignup = async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email, password, dateOfBirth, gender, parentPhone, address } = req.body;
 
   const exists = await User.findOne({ email, isDeleted: false });
   if (exists) return res.status(400).json({ message: "User already exists" });
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  await User.create({ name, email, password: hashedPassword });
+  // Create user with child-specific details
+  await User.create({ 
+    name, 
+    email, 
+    password: hashedPassword,
+    dateOfBirth,
+    gender,
+    parentPhone: parentPhone || '',
+    address: address || '',
+    completedVaccines: []
+  });
 
   res.status(201).json({ message: "User signup successful" });
 };
@@ -96,7 +106,7 @@ exports.userLogin = async (req, res) => {
     });
   }
 
-  // Regular database authentication for other users
+// Regular database authentication for patients
   const user = await User.findOne({ email, isDeleted: false });
   if (!user) return res.status(404).json({ message: "User not found" });
 
@@ -109,13 +119,19 @@ exports.userLogin = async (req, res) => {
     { expiresIn: "1d" }
   );
 
-  res.json({
+res.json({
     message: "User login successful",
     token,
     user: {
       id: user._id,
       name: user.name,
       email: user.email,
+      dateOfBirth: user.dateOfBirth,
+      gender: user.gender,
+      parentPhone: user.parentPhone,
+      address: user.address,
+      completedVaccines: user.completedVaccines,
+      profileImage: user.profileImage,
       role: "user"
     }
   });
@@ -161,13 +177,19 @@ exports.searchUsers = async (req, res) => {
 exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, email, password } = req.body;
+    const { name, email, password, parentPhone, address, completedVaccines, role, profileImage } = req.body;
 
     const user = await User.findById(id);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     if (name) user.name = name;
     if (email) user.email = email;
+    if (parentPhone !== undefined) user.parentPhone = parentPhone;
+    if (address !== undefined) user.address = address;
+    if (completedVaccines) user.completedVaccines = completedVaccines;
+    if (profileImage !== undefined) user.profileImage = profileImage;
+    // Allow admin to update role
+    if (role) user.role = role;
 
     if (password) {
       const hashedPassword = await bcrypt.hash(password, 10);
@@ -180,7 +202,7 @@ exports.updateUser = async (req, res) => {
   }
 };
 
-/* ================= GET ALL USERS (Admin) ================= */
+/* GET ALL USERS (Admin) */
 exports.getAllUsers = async (req, res) => {
   try {
     const users = await User.find({ isDeleted: false })
@@ -192,7 +214,7 @@ exports.getAllUsers = async (req, res) => {
   }
 };
 
-/* ================= GET USER BY ID (Admin) ================= */
+/* GET USER BY ID (Admin) */
 exports.getUserById = async (req, res) => {
   try {
     const user = await User.findOne({ _id: req.params.id, isDeleted: false }).select("-password");
@@ -203,7 +225,7 @@ exports.getUserById = async (req, res) => {
   }
 };
 
-/* ================= DELETE USER (Admin - Soft Delete) ================= */
+/* DELETE USER (Admin - Soft Delete) */
 exports.deleteUser = async (req, res) => {
   try {
     const user = await User.findOneAndUpdate(
@@ -217,5 +239,4 @@ exports.deleteUser = async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 };
-
 

@@ -2,13 +2,16 @@ const router = require("express").Router();
 const appointmentCtrl = require("../controller/AppointmentController");
 const auth = require("../middleware/auth");
 
-// Get appointments by parent ID (protected) - must be before generic "/"
+// Get appointments by user ID (protected) - for logged-in user
+router.get("/user/:userId", auth, appointmentCtrl.getAppointmentsByParent);
+
+// Get appointments by parent ID (protected) - alternative route
 router.get("/parent/:parentId", auth, appointmentCtrl.getAppointmentsByParent);
 
-// Get appointments by child ID (protected) - must be before generic "/"
+// Get appointments by child ID (protected)
 router.get("/child/:childId", auth, appointmentCtrl.getAppointmentsByChild);
 
-// Get all appointments (Admin/Doctor) - protected - should be after specific routes
+// Get all appointments (Admin/Doctor)
 router.get("/", auth, appointmentCtrl.getAllAppointments);
 
 // Create appointment (protected)
@@ -27,3 +30,4 @@ router.put("/:id/status", auth, appointmentCtrl.updateAppointmentStatus);
 router.delete("/:id", auth, appointmentCtrl.deleteAppointment);
 
 module.exports = router;
+

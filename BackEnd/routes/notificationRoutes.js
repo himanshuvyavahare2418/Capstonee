@@ -3,36 +3,35 @@ const router = express.Router();
 const notificationCtrl = require('../controller/notificationController');
 const auth = require('../middleware/auth');
 
-// Route to manually trigger vaccination reminders
-// POST /api/notifications/send-reminders
+// Bulk vaccination reminders (staff dashboard)
 router.post('/send-reminders', auth, notificationCtrl.sendVaccinationReminders);
 
-// Route to get notifications for the logged-in user (parent)
-// GET /api/notifications/user
+// Single user reminder (doctor per-patient)
+router.post('/single-reminder', auth, notificationCtrl.sendSingleReminder);
+
+// Get all notifications (admin/staff with SMS status)
+router.get('/', auth, notificationCtrl.getAllNotifications);
+
+// Get user notifications (parent)
 router.get('/user', auth, notificationCtrl.getUserNotifications);
 
-// Route to mark a notification as read
-// PUT /api/notifications/:notificationId/read
+// Mark notification read
 router.put('/:notificationId/read', auth, notificationCtrl.markAsRead);
 
-// Route to mark all notifications as read
-// PUT /api/notifications/read-all
+// Mark all read
 router.put('/read-all', auth, notificationCtrl.markAllAsRead);
 
-// Route to delete a notification
-// DELETE /api/notifications/:notificationId
+// Delete notification
 router.delete('/:notificationId', auth, notificationCtrl.deleteNotification);
 
-// Route to get notifications for a specific child (admin/doctor view)
-// GET /api/notifications/child/:childId
+// Child notifications
 router.get('/child/:childId', auth, notificationCtrl.getChildNotifications);
 
-// Route to get upcoming vaccinations for a child
-// GET /api/notifications/upcoming/:childId
+// Upcoming vaccinations
 router.get('/upcoming/:childId', auth, notificationCtrl.getUpcomingVaccinations);
 
-// Route to get notifications status
-// GET /api/notifications/status
+// Status with SMS tracking
 router.get('/status', auth, notificationCtrl.getNotificationStatus);
 
 module.exports = router;
+

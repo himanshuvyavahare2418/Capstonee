@@ -27,7 +27,7 @@ exports.createAppointment = async (req, res) => {
 exports.getAppointmentsByParent = async (req, res) => {
   try {
     // Use the logged-in user's ID or the URL parameter
-    const parentId = req.params.parentId || req.user.id;
+    const parentId = req.params.userId || req.params.parentId || req.user.id;
     const appointments = await Appointment.find({ parentId, isDeleted: false })
       .populate("childId", "firstName lastName")
       .sort({ date: -1 });

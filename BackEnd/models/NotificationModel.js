@@ -37,6 +37,27 @@ const NotificationSchema = new mongoose.Schema({
   isDeleted: {
     type: Boolean,
     default: false
+  },
+  // SMS tracking fields
+  smsStatus: {
+    sent: {
+      type: Boolean,
+      default: false
+    },
+    failed: {
+      type: Boolean,
+      default: false
+    },
+    smsSid: {
+      type: String
+    },
+    retryCount: {
+      type: Number,
+      default: 0
+    }
+  },
+  sentAt: {
+    type: Date
   }
 }, { timestamps: true });
 

@@ -1,21 +1,24 @@
 // Notification Service for sending vaccination reminders
-// Uses nodemailer for sending emails
+// Uses Twilio for SMS notifications (2 days before vaccination)
 
-const nodemailer = require('nodemailer');
+const twilio = require('twilio');
 
-// Create transporter for sending emails
-// For production, use environment variables for credentials
-const createTransporter = () => {
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.EMAIL_USER || 'your-email@gmail.com',
-      pass: process.env.EMAIL_PASS || 'your-app-password'
-    }
-  });
+// Twilio configuration (use .env vars)
+let client;
+const initTwilio = () => {
+  if (!client) {
+    client = twilio(
+      process.env.TWILIO_ACCOUNT_SID,
+      process.env.TWILIO_AUTH_TOKEN
+    );
+  }
+  return client;
 };
 
-// Vaccination schedule data (should match frontend)
+// Doctor name for SMS
+const DOCTOR_NAME = 'Dr. Kalpesh Patil';
+
+// Vaccination schedule data (matches frontend)
 const VACCINATION_SCHEDULE = [
   { age: 'Birth', ageInMonths: 0, vaccines: ['Hepatitis B'] },
   { age: '2 Months', ageInMonths: 2, vaccines: ['DTaP', 'IPV', 'Hib', 'Hepatitis B', 'Rotavirus', 'PCV13'] },
@@ -28,7 +31,7 @@ const VACCINATION_SCHEDULE = [
 ];
 
 /**
- * Calculate the due date for a vaccination based on child's date of birth
+ * Calculate due date for vaccination
  */
 const calculateVaccineDate = (dateOfBirth, ageInMonths) => {
   const dob = new Date(dateOfBirth);
@@ -38,34 +41,24 @@ const calculateVaccineDate = (dateOfBirth, ageInMonths) => {
 };
 
 /**
- * Get upcoming vaccinations that are due within specified days
- * @param {string} dateOfBirth - Child's date of birth
- * @param {Array} completedVaccines - Array of completed vaccine names
- * @param {number} daysAhead - Number of days to look ahead
- * @returns {Array} - Upcoming vaccinations due soon
+ * Get upcoming vaccinations due within daysAhead
  */
 const getUpcomingDueVaccinations = (dateOfBirth, completedVaccines = [], daysAhead = 2) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  
   const futureDate = new Date(today);
   futureDate.setDate(futureDate.getDate() + daysAhead);
-  
   const completedNames = completedVaccines.map(v => v.toLowerCase());
-  
   const upcomingVaccinations = [];
   
   for (const schedule of VACCINATION_SCHEDULE) {
     const dueDate = calculateVaccineDate(dateOfBirth, schedule.ageInMonths);
     dueDate.setHours(0, 0, 0, 0);
     
-    // Check if due date is within the next 'daysAhead' days
     if (dueDate >= today && dueDate <= futureDate) {
-      // Find vaccines that haven't been completed
       const pendingVaccines = schedule.vaccines.filter(
         v => !completedNames.includes(v.toLowerCase())
       );
-      
       if (pendingVaccines.length > 0) {
         upcomingVaccinations.push({
           age: schedule.age,
@@ -80,11 +73,10 @@ const getUpcomingDueVaccinations = (dateOfBirth, completedVaccines = [], daysAhe
 };
 
 /**
- * Save notification to database
+ * Save notification to database (updates SMS status)
  */
-const saveNotification = async (Notification, userId, childId, title, message, type, vaccines, dueDate) => {
+const saveNotification = async (Notification, userId, childId, title, message, type, vaccines, dueDate, phone) => {
   try {
-    // Check if notification already exists for this child and due date
     const existingNotification = await Notification.findOne({
       userId,
       childId,
@@ -94,7 +86,7 @@ const saveNotification = async (Notification, userId, childId, title, message, t
     });
 
     if (!existingNotification) {
-      await Notification.create({
+      const notification = await Notification.create({
         userId,
         childId,
         title,
@@ -105,124 +97,116 @@ const saveNotification = async (Notification, userId, childId, title, message, t
         isRead: false
       });
       console.log(`Notification saved for user: ${userId}`);
+      return notification;
     }
+    return existingNotification;
   } catch (error) {
     console.error('Error saving notification:', error);
   }
 };
 
 /**
- * Send vaccination reminder email to parent
+ * Send SMS reminder to single parent
  */
-const sendVaccinationReminderEmail = async (parentEmail, parentName, childName, vaccinations) => {
+const sendVaccinationReminderSMS = async (phone, childName, vaccinations, doctorName = DOCTOR_NAME) => {
   try {
-    const transporter = createTransporter();
+    if (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN) {
+      console.log('Twilio not configured - SMS skipped');
+      return { success: false, error: 'Twilio credentials not configured. Add to .env' };
+    }
+
+    const client = initTwilio();
     
-    const vaccineList = vaccinations.map(v => `• ${v.vaccines.join(', ')} (Due at ${v.age})`).join('\n');
+    // Format phone for India (10-digit → +91)
+    const formattedPhone = phone.match(/^\d{10}$/) ? `+91${phone}` : phone;
     
-    const mailOptions = {
-      from: process.env.EMAIL_USER || 'your-email@gmail.com',
-      to: parentEmail,
-      subject: '💉 Vaccination Reminder - Your Child\'s Vaccine is Due Soon!',
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 20px; border-radius: 10px;">
-            <h2 style="color: white; margin: 0;">💉 Vaccination Reminder</h2>
-          </div>
-          
-          <div style="padding: 20px; background: #f9f9f9; border-radius: 10px; margin-top: 20px;">
-            <p>Dear <strong>${parentName}</strong>,</p>
-            
-            <p>This is a friendly reminder that your child <strong>${childName}</strong> has upcoming vaccinations due in the next 2 days:</p>
-            
-            <div style="background: white; padding: 15px; border-radius: 8px; margin: 15px 0;">
-              ${vaccinations.map(v => `
-                <div style="margin-bottom: 10px;">
-                  <strong>Age: ${v.age}</strong> (Due: ${v.dueDate})
-                  <ul style="margin: 5px 0; padding-left: 20px;">
-                    ${v.vaccines.map(vac => `<li>${vac}</li>`).join('')}
-                  </ul>
-                </div>
-              `).join('')}
-            </div>
-            
-            <p>Please schedule an appointment at your earliest convenience.</p>
-            
-            <div style="text-align: center; margin-top: 20px;">
-              <a href="#" style="background: #20B2AA; color: white; padding: 12px 30px; text-decoration: none; border-radius: 25px; display: inline-block;">
-                Book Appointment
-              </a>
-            </div>
-            
-            <p style="margin-top: 20px; font-size: 12px; color: #666;">
-              This is an automated reminder from BabyVax - Child Vaccination Management System
-            </p>
-          </div>
-        </div>
-      `
+    // Create concise SMS message (160 char limit)
+    const vaccinesStr = vaccinations.slice(0, 2).flatMap(v => v.vaccines).join(', ');
+    const dueDate = vaccinations[0]?.dueDate;
+    const message = `Reminder: ${childName} Vaccination: ${vaccinesStr} on ${dueDate} by ${doctorName}. Book appointment! BabyVax`;
+    
+    const smsResult = await client.messages.create({
+      body: message,
+      from: process.env.TWILIO_PHONE,
+      to: formattedPhone
+    });
+
+    console.log(`SMS sent to ${phone}: SID ${smsResult.sid}`);
+    return { 
+      success: true, 
+      sid: smsResult.sid,
+      message: smsResult.body 
     };
-    
-    const info = await transporter.sendMail(mailOptions);
-    console.log('Email sent: ', info.messageId);
-    return { success: true, messageId: info.messageId };
   } catch (error) {
-    console.error('Error sending email:', error);
+    console.error('SMS send failed:', error.message);
     return { success: false, error: error.message };
   }
 };
 
 /**
- * Check and send reminders for all children
- * This function should be called by a cron job
+ * Send reminders to all eligible parents (bulk)
  */
 const checkAndSendReminders = async (Child, User, Notification) => {
   try {
-    // Get all children with their parent info
     const children = await Child.find({ isDeleted: false })
-      .populate('parentId', 'name email');
+      .populate('parentId', 'name parentPhone');
     
-    let reminderCount = 0;
+    let sentCount = 0, failedCount = 0;
     
     for (const child of children) {
       const upcomingVaccinations = getUpcomingDueVaccinations(
         child.dateOfBirth,
         child.completedVaccines || [],
-        2 // Check for vaccinations due in next 2 days
+        2
       );
       
-      if (upcomingVaccinations.length > 0 && child.parentId?.email) {
-        // Prepare notification data
+      if (upcomingVaccinations.length > 0 && child.parentId?.parentPhone) {
+        const phone = child.parentId.parentPhone;
+        const childFullName = `${child.firstName} ${child.lastName}`;
         const vaccines = upcomingVaccinations.flatMap(v => v.vaccines);
         const dueDate = upcomingVaccinations[0]?.dueDate;
         
-        // Save notification to database
-        await saveNotification(
+        // Save/update notification
+        const notification = await saveNotification(
           Notification,
           child.parentId._id,
           child._id,
           'Vaccination Reminder',
-          `Your child ${child.firstName} ${child.lastName} has upcoming vaccinations due in the next 2 days: ${vaccines.join(', ')}`,
+          `Vaccination reminder for ${childFullName}`,
           'vaccination_reminder',
           vaccines,
-          dueDate
+          dueDate,
+          phone
         );
         
-        // Try to send email (optional - notifications are saved regardless)
-        const result = await sendVaccinationReminderEmail(
-          child.parentId.email,
-          child.parentId.name,
-          `${child.firstName} ${child.lastName}`,
+        // Send SMS
+        const smsResult = await sendVaccinationReminderSMS(
+          phone,
+          childFullName,
           upcomingVaccinations
         );
         
-        if (result.success || !result.error) {
-          reminderCount++;
-          console.log(`Reminder sent for child: ${child.firstName} ${child.lastName}`);
+        // Update notification SMS status
+        await Notification.findByIdAndUpdate(notification._id, {
+          $set: {
+            'smsStatus.sent': smsResult.success,
+            'smsStatus.failed': !smsResult.success,
+            'smsStatus.smsSid': smsResult.sid || null,
+            'smsStatus.retryCount': smsResult.success ? 0 : (notification.smsStatus.retryCount || 0) + 1,
+            sentAt: smsResult.success ? new Date() : null
+          }
+        });
+        
+        if (smsResult.success) {
+          sentCount++;
+        } else {
+          failedCount++;
         }
       }
     }
     
-    return { success: true, reminderCount };
+    console.log(`Bulk SMS: ${sentCount} sent, ${failedCount} failed`);
+    return { success: true, sentCount, failedCount };
   } catch (error) {
     console.error('Error checking reminders:', error);
     return { success: false, error: error.message };
@@ -230,16 +214,70 @@ const checkAndSendReminders = async (Child, User, Notification) => {
 };
 
 /**
- * Check for automatic notifications (should be called on app startup)
- * This checks all children and creates notifications for any vaccinations due within 2 days
+ * Send single reminder (for doctor view)
+ */
+const sendSingleReminderSMS = async (userId, childId, Notification, Child, User) => {
+  try {
+    const child = await Child.findById(childId).populate('parentId', 'name parentPhone');
+    if (!child || !child.parentId?.parentPhone) {
+      return { success: false, error: 'Child or phone not found' };
+    }
+    
+    const upcomingVaccinations = getUpcomingDueVaccinations(
+      child.dateOfBirth,
+      child.completedVaccines || [],
+      2
+    );
+    
+    if (upcomingVaccinations.length === 0) {
+      return { success: false, error: 'No upcoming vaccinations' };
+    }
+    
+    const notification = await saveNotification(
+      Notification,
+      userId,
+      childId,
+      'Manual Vaccination Reminder',
+      'Manual reminder sent by doctor',
+      'vaccination_reminder',
+      upcomingVaccinations.flatMap(v => v.vaccines),
+      upcomingVaccinations[0].dueDate,
+      child.parentId.parentPhone
+    );
+    
+    const smsResult = await sendVaccinationReminderSMS(
+      child.parentId.parentPhone,
+      `${child.firstName} ${child.lastName}`,
+      upcomingVaccinations
+    );
+    
+    // Update status
+    await Notification.findByIdAndUpdate(notification._id, {
+      $set: {
+        'smsStatus.sent': smsResult.success,
+        'smsStatus.failed': !smsResult.success,
+        'smsStatus.smsSid': smsResult.sid || null,
+        'smsStatus.retryCount': smsResult.success ? 0 : (notification.smsStatus.retryCount || 0) + 1,
+        sentAt: smsResult.success ? new Date() : null
+      }
+    });
+    
+    return { success: true, sid: smsResult.sid };
+  } catch (error) {
+    console.error('Single SMS error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Automatic startup check (creates notifications)
  */
 const checkAutomaticNotifications = async (Child, User, Notification) => {
   try {
     console.log('Running automatic notification check...');
     
-    // Get all children with their parent info
     const children = await Child.find({ isDeleted: false })
-      .populate('parentId', 'name email');
+      .populate('parentId', 'parentPhone');
     
     let notificationCount = 0;
     
@@ -247,43 +285,38 @@ const checkAutomaticNotifications = async (Child, User, Notification) => {
       const upcomingVaccinations = getUpcomingDueVaccinations(
         child.dateOfBirth,
         child.completedVaccines || [],
-        2 // Check for vaccinations due in next 2 days
+        2
       );
       
       if (upcomingVaccinations.length > 0 && child.parentId?._id) {
-        // Prepare notification data
-        const vaccines = upcomingVaccinations.flatMap(v => v.vaccines);
-        const dueDate = upcomingVaccinations[0]?.dueDate;
-        
-        // Save notification to database
         await saveNotification(
           Notification,
           child.parentId._id,
           child._id,
           'Vaccination Reminder',
-          `Your child ${child.firstName} ${child.lastName} has upcoming vaccinations due in the next 2 days: ${vaccines.join(', ')}`,
+          `Your child ${child.firstName} ${child.lastName} has upcoming vaccinations`,
           'vaccination_reminder',
-          vaccines,
-          dueDate
+          upcomingVaccinations.flatMap(v => v.vaccines),
+          upcomingVaccinations[0]?.dueDate,
+          child.parentId.parentPhone
         );
-        
         notificationCount++;
-        console.log(`Automatic notification created for child: ${child.firstName} ${child.lastName}`);
       }
     }
     
-    console.log(`Automatic notification check complete. Created ${notificationCount} notifications.`);
+    console.log(`Created ${notificationCount} notifications`);
     return { success: true, notificationCount };
   } catch (error) {
-    console.error('Error in automatic notification check:', error);
+    console.error('Error automatic check:', error);
     return { success: false, error: error.message };
   }
 };
 
 module.exports = {
-  sendVaccinationReminderEmail,
+  sendVaccinationReminderSMS,
   checkAndSendReminders,
   getUpcomingDueVaccinations,
-  checkAutomaticNotifications
+  checkAutomaticNotifications,
+  sendSingleReminderSMS
 };
 

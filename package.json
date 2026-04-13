@@ -3,6 +3,7 @@
     "vercel": "^50.25.4"
   },
   "dependencies": {
-    "html2canvas": "^1.4.1"
+    "html2canvas": "^1.4.1",
+    "twilio": "^5.13.1"
   }
 }

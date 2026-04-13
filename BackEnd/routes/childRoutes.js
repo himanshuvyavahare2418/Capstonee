@@ -14,17 +14,20 @@ const {
 // middleware (JWT auth)
 const auth = require("../middleware/auth");
 
+// POST - Add new child
 router.post("/addchild", auth, createChild);
 
-// Get children by parent ID
-router.get("/parent/:parentId", auth, getChildren);
-
-// Get all children (Doctor/Admin view - all patients)
+// GET - Get all children (Doctor/Admin/Staff view - all patients)
+// This must come BEFORE parameterized routes to avoid matching "all" as an ID
 router.get("/all", auth, getAllChildren);
 
-// Get all children (alternative route for doctor)
+// GET - Get children by parent ID
+router.get("/parent/:parentId", auth, getChildren);
+
+// GET - Get all children (alternative route for doctor)
 router.get("/", auth, getChildren);
 
+// GET - Get single child by ID (must come after /all to avoid conflict)
 router.get("/getchild/:id", auth, getChildById);
 
 router.put("/upchild/:id", auth, updateChild);

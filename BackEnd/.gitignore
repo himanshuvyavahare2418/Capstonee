@@ -1,0 +1,1 @@
+node_modules/&#10;npm-debug.log*&#10;yarn-debug.log*&#10;yarn-error.log*&#10;.pnp&#10;.pnp.js&#10;&#10;# Environment variables&#10;.env&#10;.env.local&#10;&#10;# Logs&#10;logs&#10;*.log&#10;&#10;# Runtime&#10;pids&#10;*.pid&#10;*.seed&#10;&#10;# Uploads (if not needed in repo)&#10;uploads/&#10;&#10;# Coverage&#10;coverage/
